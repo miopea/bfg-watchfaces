@@ -146,6 +146,66 @@ class CycleSyncPlanTest {
         assertFalse(CycleSyncPlan.mayReadInBackground(true, needed, emptySet()))
     }
 
+    /**
+     * Her phone from 2026-10-27 to 2026-11-21: the read granted, the background
+     * grant never asked for. The panel has to say OFF here, because that is the
+     * state nobody could see.
+     */
+    @Test
+    fun `the read alone shows automatic updates as off`() {
+        assertEquals(
+            CycleSyncPlan.BackgroundUpdates.OFF,
+            CycleSyncPlan.backgroundUpdates(true, setOf(read), needed)
+        )
+    }
+
+    @Test
+    fun `both grants show automatic updates as on`() {
+        assertEquals(
+            CycleSyncPlan.BackgroundUpdates.ON,
+            CycleSyncPlan.backgroundUpdates(true, needed, needed)
+        )
+    }
+
+    /**
+     * A phone that cannot read in the background gets no line and no button.
+     * Offering one there would ask for something that can never take effect.
+     */
+    @Test
+    fun `a device without the feature shows nothing to turn on, whatever is granted`() {
+        for (granted in listOf(emptySet(), setOf(read), needed)) {
+            assertEquals(
+                CycleSyncPlan.BackgroundUpdates.UNAVAILABLE,
+                CycleSyncPlan.backgroundUpdates(false, granted, needed)
+            )
+        }
+    }
+
+    @Test
+    fun `an empty requirement shows off rather than on`() {
+        assertEquals(
+            CycleSyncPlan.BackgroundUpdates.OFF,
+            CycleSyncPlan.backgroundUpdates(true, needed, emptySet())
+        )
+    }
+
+    /**
+     * The panel and the worker must never disagree. If the panel says ON while
+     * the worker will not read, she is told her watch updates itself when it
+     * does not, which is the 2026-11-21 bug with a reassuring label on it.
+     */
+    @Test
+    fun `the panel says on exactly when the worker will read`() {
+        val grants = listOf(emptySet(), setOf(read), setOf(background), needed)
+        for (feature in listOf(true, false)) for (granted in grants) for (req in listOf(needed, emptySet())) {
+            assertEquals(
+                CycleSyncPlan.mayReadInBackground(feature, granted, req),
+                CycleSyncPlan.backgroundUpdates(feature, granted, req) == CycleSyncPlan.BackgroundUpdates.ON,
+                "feature=$feature granted=$granted needed=$req"
+            )
+        }
+    }
+
     @Test
     fun `a background run sends a positive read`() {
         val facts = CycleFacts(java.time.LocalDate.of(2026, 10, 26), null, 28, 5)

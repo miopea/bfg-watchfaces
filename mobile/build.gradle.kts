@@ -24,8 +24,8 @@ android {
         // so anything lower fails the manifest merge. Android 9 and up.
         minSdk = 28
         targetSdk = 36
-        versionCode = 107
-        versionName = "1.106"
+        versionCode = 108
+        versionName = "1.107"
         // pack ships as native libs; limit ABIs to what you actually ship
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
@@ -134,6 +134,10 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime)
+    // Already in the APK transitively at the same version (read 2026-11-22);
+    // declared so CycleSetup's resume re-check does not import from a library
+    // nothing asked for. See MainActivity.onResume for why that matters here.
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.play.services.wearable)   // Data Layer: Channel/Message/Capability
     // Health Connect, read-only, for ONE record type. The app asks for

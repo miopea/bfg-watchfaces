@@ -73,9 +73,10 @@ class CycleRefreshWorker(
          * schedule across reboots and app updates by itself, so a launch is only
          * needed once, after the update that introduces it.
          *
-         * Scheduled whether or not the background grant exists yet. She grants
-         * it in Health Connect's settings, not in this app, so the app cannot
-         * tell when that happens. A run without it costs one permission check.
+         * Scheduled whether or not the background grant exists yet. The cycle
+         * panel asks for it, but she can also grant or withdraw it in Health
+         * Connect's settings, which this app is not told about. A run without
+         * it costs one permission check.
          */
         fun schedule(context: Context) {
             if (!CycleSource.isSupported(context)) return

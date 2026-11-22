@@ -119,6 +119,38 @@ object CycleSyncPlan {
     fun mayReadInBackground(featureAvailable: Boolean, granted: Set<String>, needed: Set<String>): Boolean =
         featureAvailable && needed.isNotEmpty() && granted.containsAll(needed)
 
+    /** What the cycle panel tells her about the watch updating by itself. */
+    enum class BackgroundUpdates {
+        /** This phone cannot read in the background. Say nothing, offer nothing. */
+        UNAVAILABLE,
+
+        /** It could, and it is not allowed to. The panel says so and offers to ask. */
+        OFF,
+
+        /** The two-hourly refresh will read. */
+        ON
+    }
+
+    /**
+     * The panel's answer, from the same inputs as [mayReadInBackground].
+     *
+     * ## Why the panel says this at all
+     *
+     * From 2026-10-27 to 2026-11-21 the wearer's background grant was OFF. The
+     * app never asked for it and nothing showed it, so the refresh built for her
+     * did nothing for three weeks while everyone believed it worked. Opening the
+     * app still updated her watch, which hid the problem.
+     *
+     * ON is defined by [mayReadInBackground] and by nothing else, so the panel
+     * cannot say the watch updates itself while the worker refuses to read.
+     */
+    fun backgroundUpdates(featureAvailable: Boolean, granted: Set<String>, needed: Set<String>): BackgroundUpdates =
+        when {
+            !featureAvailable -> BackgroundUpdates.UNAVAILABLE
+            mayReadInBackground(featureAvailable, granted, needed) -> BackgroundUpdates.ON
+            else -> BackgroundUpdates.OFF
+        }
+
     /**
      * Whether a background run sends what it read: only a positive read.
      *

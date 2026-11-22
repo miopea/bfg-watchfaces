@@ -24,7 +24,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.bfg.watchfaces.appcore.CycleFacts
+import com.bfg.watchfaces.appcore.CycleSyncPlan
 import com.bfg.watchfaces.generator.DialParams
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -73,7 +77,14 @@ fun CycleSetup(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<CycleSource.Availability?>(null) }
+    var background by remember { mutableStateOf<CycleSyncPlan.BackgroundUpdates?>(null) }
     var working by remember { mutableStateOf(false) }
+
+    fun checkBackground() {
+        scope.launch {
+            background = withContext(Dispatchers.IO) { CycleSource.backgroundUpdates(context) }
+        }
+    }
 
     fun refresh() {
         working = true
@@ -83,9 +94,16 @@ fun CycleSetup(modifier: Modifier = Modifier) {
             // lost a day to that exact mistake being swallowed by a
             // runCatching. See WatchProviders.
             state = withContext(Dispatchers.IO) { CycleSender.sync(context) }
+            background = withContext(Dispatchers.IO) { CycleSource.backgroundUpdates(context) }
             working = false
         }
     }
+
+    // Re-checked on every return to the app, not only on first draw. She can
+    // turn automatic updates off in Health Connect's settings, and the panel
+    // must not go on saying they are on. Only the cheap permission check runs
+    // here; the full read and send stay with MainActivity.onResume.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { checkBackground() }
 
     val ask = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract()
@@ -96,6 +114,14 @@ fun CycleSetup(modifier: Modifier = Modifier) {
         // ignored on purpose -- CycleSource.read asks the permission controller
         // itself, and trusting one answer over the other is how the two drift.
         refresh()
+    }
+
+    // ONLY the background grant. The panel offers this only once the read is
+    // granted, so asking for the read again would put a second, already-given
+    // permission in front of her for no reason. Same launcher as the read, so a
+    // denial is handled the same way.
+    val askBackground = {
+        ask.launch(setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND))
     }
 
     LaunchedEffect(Unit) {
@@ -149,6 +175,9 @@ fun CycleSetup(modifier: Modifier = Modifier) {
                     Row(horizontalArrangement = Arrangement.Start) {
                         TextButton(onClick = { refresh() }, enabled = !working) { Text("Check again") }
                     }
+                    // Here too: once her tracking app starts sharing, this is
+                    // what carries the first period to her watch unopened.
+                    AutomaticUpdates(background, askBackground)
                 }
 
                 is CycleSource.Availability.Ready -> {
@@ -175,6 +204,7 @@ fun CycleSetup(modifier: Modifier = Modifier) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    AutomaticUpdates(background, askBackground)
                 }
             }
 
@@ -203,5 +233,56 @@ fun CycleSetup(modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+/**
+ * Whether her watch hears about a newly logged period without this app open.
+ *
+ * ## Why this exists
+ *
+ * From 2026-10-27 to 2026-11-21 the wearer's watch updated only when the app
+ * was opened. The two-hourly refresh was built and shipped, but it needs a
+ * second grant that nothing asked for and nothing showed was off. So the panel
+ * now says which it is, and asks. See DECISIONS.md 2026-11-22.
+ *
+ * Nothing for [CycleSyncPlan.BackgroundUpdates.UNAVAILABLE]: a phone that
+ * cannot do this gets no button that would ask for it.
+ *
+ * The last line names Health Connect on purpose, for both states. It is where
+ * she turns this off, and it is the way round if the system ever stops showing
+ * the request after she has said no to it.
+ */
+@Composable
+private fun AutomaticUpdates(status: CycleSyncPlan.BackgroundUpdates?, onAsk: () -> Unit) {
+    when (status) {
+        CycleSyncPlan.BackgroundUpdates.ON -> {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Your watch checks for a newly logged period every couple of hours, " +
+                    "even when this app is closed. You can turn this off in Health Connect.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        CycleSyncPlan.BackgroundUpdates.OFF -> {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Right now your watch only hears about a newly logged period when you " +
+                    "open this app. It can check by itself every couple of hours instead.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = onAsk) { Text("Keep my watch up to date") }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "You can also turn this on or off in Health Connect.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        CycleSyncPlan.BackgroundUpdates.UNAVAILABLE, null -> Unit
     }
 }

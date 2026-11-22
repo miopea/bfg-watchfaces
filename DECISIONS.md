@@ -1,5 +1,70 @@
 # DECISIONS.md — BFG Watch Faces
 
+## 2026-11-22 — The cycle panel asks for background access, and says whether it is on
+
+This reverses one line of 2026-10-27: "Rejected: asking for the background
+grant on the setup screen."
+
+### What happened
+
+The two-hourly refresh shipped on 2026-10-27 (internal) and 2026-11-03
+(production). On 2026-11-21 the operator reported that his wife's watch still
+updated only when she opened the app. He looked on her phone, and Health
+Connect's background access for BFG Watch Faces was off. He turned it on.
+
+So the refresh had done nothing for three weeks, and nobody could tell. The
+plan was to grant it with her in Health Connect's settings. That step was
+never done, nothing in the app asked for it, and nothing showed it was off.
+Opening the app still updated her watch, which hid the failure. Any other user
+would be in the same position, without a developer in the house to notice.
+
+### What was decided
+
+The operator chose, 2026-11-22: "Ask for it in the app". On the cycle panel,
+once the read is granted:
+
+- **On:** one line says the watch checks for a newly logged period every
+  couple of hours, even when the app is closed, and that it can be turned off
+  in Health Connect.
+- **Off:** it says the watch only hears about a new period when the app is
+  opened, and offers "Keep my watch up to date". That button requests
+  `PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND` and nothing else, because the
+  read is already granted by then.
+- **Not possible on this phone:** nothing at all, so there is no button that
+  asks for something that can never take effect.
+
+The state comes from `CycleSyncPlan.backgroundUpdates`, which defines ON as
+exactly `mayReadInBackground`. A test sweeps every combination to show the
+panel cannot say "on" while the worker refuses to read. It is re-checked on
+every resume, because she can still turn it off in Health Connect.
+
+### What did not change
+
+- The background permission stays out of `CycleSource.PERMISSIONS`, for the
+  2026-10-27 reason.
+- The Play Health apps declaration. The step 2 text filed in submission 22
+  says "With the user's separate permission" and does not say where it is
+  given. The permission was already in the bundle that was approved.
+- A background run still never clears the watch.
+
+### Rejected
+
+- **A status line with a link to Health Connect instead of a request.** It
+  keeps the 2026-10-27 choice, but people would still have to find the switch
+  on Health Connect's page. That is the step that failed here.
+- **Leaving it.** Every user but one would get a watch that updates only when
+  the app is opened, and would never be told why.
+
+### Not proven
+
+- Whether the request shows a dialog at all on her Android version, or what it
+  says. Google's documentation describes background reads as "By requesting an
+  extra permission from the user" but shows no runtime request for it. That
+  needs a real Android 14+ phone with Health Connect, and none was reachable
+  from this machine.
+- What happens after she says no more than once. Android may stop showing the
+  request. The panel's last line names Health Connect as the way round.
+
 ## 2026-11-05 — Withdrawing deletes, account deletion takes the name, and the service refuses a cycle face
 
 An audit of bfgsolutions.net against this repo found the published privacy
@@ -118,6 +183,12 @@ merged debug manifest. The worker never calls `setForeground`.
 - That Health Connect's settings show a background toggle for an app that
   declares the permission but never requested it in-app. Expected from the
   platform's permission screen, not seen.
+  **Seen 2026-11-21, and it was OFF.** Her watch still updated only when the
+  app was opened, three weeks after this shipped. The operator found the option
+  in Health Connect's permissions for BFG Watch Faces, switched off, and turned
+  it on. So the toggle exists without an in-app request. But nothing reminded
+  anyone to turn it on, and nothing in the app shows that it is off, so the
+  refresh did nothing for her for those three weeks.
 - What exactly Play's Health apps form will ask about the new permission. It
   lists only what it detects in an uploaded bundle.
 

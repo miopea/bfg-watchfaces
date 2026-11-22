@@ -57,7 +57,8 @@ object CycleSource {
      * everywhere else, and every user who granted the read before this existed
      * would suddenly read as not granted. The background grant is optional:
      * without it the app behaves exactly as it did before, refreshing the watch
-     * when it is opened. She grants it in Health Connect's settings.
+     * when it is opened. The cycle panel asks for it (see [CycleSetup]), and
+     * she can also turn it on or off in Health Connect's settings.
      */
     val BACKGROUND_PERMISSIONS: Set<String> =
         PERMISSIONS + HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
@@ -118,18 +119,28 @@ object CycleSource {
      * and the background permission. See [CycleSyncPlan.mayReadInBackground]
      * for why anything less must not even try.
      */
-    suspend fun canReadInBackground(context: Context): Boolean {
-        val c = client(context) ?: return false
+    suspend fun canReadInBackground(context: Context): Boolean =
+        backgroundUpdates(context) == CycleSyncPlan.BackgroundUpdates.ON
+
+    /**
+     * What the cycle panel says about the watch updating by itself.
+     *
+     * Any failure to ask reads as UNAVAILABLE, so the panel offers nothing,
+     * rather than OFF with a button that cannot work. [canReadInBackground]
+     * goes through here too, so the panel and the worker answer from one read.
+     */
+    suspend fun backgroundUpdates(context: Context): CycleSyncPlan.BackgroundUpdates {
+        val c = client(context) ?: return CycleSyncPlan.BackgroundUpdates.UNAVAILABLE
         return runCatching {
             val featureAvailable = c.features.getFeatureStatus(
                 HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
             ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
-            CycleSyncPlan.mayReadInBackground(
+            CycleSyncPlan.backgroundUpdates(
                 featureAvailable = featureAvailable,
                 granted = c.permissionController.getGrantedPermissions(),
                 needed = BACKGROUND_PERMISSIONS
             )
-        }.getOrElse { false }
+        }.getOrElse { CycleSyncPlan.BackgroundUpdates.UNAVAILABLE }
     }
 
     /**
