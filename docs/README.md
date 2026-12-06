@@ -10,7 +10,8 @@ distinction is load-bearing.
 ### New here, want to change a pattern or a layout
 
 1. [`SPEC.md`](SPEC.md) — architecture and the constraints you cannot relax
-2. [`../CLAUDE.md`](../CLAUDE.md) — ground rules, commands, current state of play
+2. [`../CLAUDE.md`](../CLAUDE.md) — ground rules; commands and the current
+   state of play are in [`project-notes.md`](project-notes.md)
 3. Run `./gradlew :workbench:workbench` and open <http://localhost:7777>
 
 Almost all design work happens in the workbench. You do not need an Android SDK,
@@ -33,10 +34,11 @@ tried and rejected for reasons that are not visible from the code.
 
 ```text
 docs/
-├── README.md      # this index
-└── SPEC.md        # architecture, constraints, build order
+├── README.md         # this index
+├── SPEC.md           # architecture, constraints, build order
+└── project-notes.md  # commands, state of play, Play Console measurements
 
-../CLAUDE.md       # AI entry point: rules, commands, state of play
+../CLAUDE.md       # AI entry point: rules and traps
 ../DECISIONS.md    # dated decision record (see note below)
 ../README.md       # human entry point: quick start
 ../CONTRIBUTING.md # contribution guide
