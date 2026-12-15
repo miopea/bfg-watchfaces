@@ -1,5 +1,38 @@
 # DECISIONS.md — BFG Watch Faces
 
+## 2026-12-15 — The moderation runner owns every jar it loads
+
+### What happened
+
+`bfg-moderation.service` failed every two minutes from 2026-12-01 00:18 EST
+with "The prebuilt moderation classpath is incomplete". Its classpath file
+named 38 entries, 30 of them in `~/.gradle/caches`, and 22 of those were gone.
+No log records the deletion, so the cause is inferred: Gradle's cache cleanup
+deletes downloaded files that no Gradle build has used for 30 days, and the
+runner reads its jars with `java -cp`, which Gradle never
+sees, so once the repo moved on to newer dependency versions, the runner's
+versions were unused as far as Gradle knew. The only signal for two weeks was
+a degraded catalog health check that said the runner had gone quiet, not that
+it had failed.
+
+### Decision
+
+- `prepareModerationRunner` copies every classpath entry from outside the
+  checkout into `workbench/build/moderation-runner/lib`, and refuses to write a
+  classpath that reaches outside the checkout.
+- `run-moderation.py` refuses such a classpath too, and when it cannot start
+  it still sends the heartbeat with `success: false`. Health then says the
+  runner failed, not just that it is quiet.
+
+### Rejected
+
+- **A fat jar.** It merges `META-INF` service files and signatures from 30
+  jars, Xerces among them, and a wrong merge fails only at run time. Copying
+  the jars changes nothing about how they load.
+- **Turning off Gradle's cache cleanup.** It is a machine-wide setting, and it
+  would keep every runner's correctness hostage to whoever next tidies the
+  cache.
+
 ## 2026-11-22 — The cycle panel asks for background access, and says whether it is on
 
 This reverses one line of 2026-10-27: "Rejected: asking for the background
