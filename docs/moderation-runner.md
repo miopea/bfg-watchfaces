@@ -10,7 +10,12 @@ The deployed checkout is
 `~/projects/personal/bfg-moderation-env-runner`.
 The service uses Java 21 and prebuilt classes. During installation or an update,
 populate the schema and validator dependencies using `scripts/bootstrap.sh`,
-then build with `./gradlew :workbench:prepareModerationRunner`. Verify with
+then build with `./gradlew :workbench:prepareModerationRunner`. That task copies
+every dependency from outside the checkout into
+`workbench/build/moderation-runner/lib`, and the runner refuses a classpath
+that reaches outside the checkout. Gradle's cache cleanup deletes jars it has
+not used for a while, and a runner reading them from `~/.gradle/caches` stopped
+on 2026-12-01 for that reason. Verify with
 `python3 tools/test-moderation-environment.py` and
 `python3 tools/test-moderation-runner.py`; set `JAVA_HOME` to Java 21 for both
 the build and runner test. These tests use isolated HTTP fixtures.

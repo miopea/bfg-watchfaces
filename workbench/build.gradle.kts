@@ -115,13 +115,22 @@ tasks.register<JavaExec>("contract") {
 }
 
 /** Work the catalog service's moderation queue. */
+// The runner must own every file on its classpath. It once pointed straight
+// into ~/.gradle/caches, and Gradle's cache cleanup deleted 22 of its 38 jars,
+// because a `java -cp` read is not a Gradle use. The runner then failed every
+// run for two weeks (DECISIONS.md 2026-12-15). So every entry from outside this
+// checkout is copied into build/moderation-runner/lib, and nothing outside the
+// checkout reaches the classpath file.
 tasks.register("prepareModerationRunner") {
     group = "bfg"
-    description = "Compile the unattended moderator and record its runtime classpath"
+    description = "Compile the unattended moderator, copy its dependencies, and record its classpath"
     dependsOn(tasks.named("classes"), configurations.runtimeClasspath)
     val runtime = sourceSets["main"].runtimeClasspath
+    val checkout = rootProject.projectDir.canonicalFile
+    val lib = layout.buildDirectory.dir("moderation-runner/lib")
     val output = layout.buildDirectory.file("moderation-classpath.txt")
     inputs.files(runtime)
+    outputs.dir(lib)
     outputs.file(output)
     doLast {
         check(configurations.runtimeClasspath.get().files.all { it.exists() }) {
@@ -132,7 +141,21 @@ tasks.register("prepareModerationRunner") {
         check(files.any { it.isDirectory && it.resolve("com/bfg/watchfaces/workbench/Moderate.class").isFile }) {
             "The moderation entry point was not compiled"
         }
-        output.get().asFile.writeText(files.joinToString(File.pathSeparator) { it.absolutePath })
+        val libDir = lib.get().asFile
+        libDir.deleteRecursively()
+        libDir.mkdirs()
+        // The index keeps classpath order and two jars with one file name apart.
+        val owned = files.mapIndexed { index, file ->
+            if (file.canonicalFile.startsWith(checkout)) file
+            else {
+                check(file.isFile) { "A dependency outside the checkout is not a jar: $file" }
+                file.copyTo(libDir.resolve("%03d-%s".format(index, file.name)))
+            }
+        }
+        owned.firstOrNull { !it.canonicalFile.startsWith(checkout) }?.let {
+            error("The moderation classpath would reach outside the checkout: $it")
+        }
+        output.get().asFile.writeText(owned.joinToString(File.pathSeparator) { it.absolutePath })
     }
 }
 
